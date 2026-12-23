@@ -10,8 +10,7 @@ An agentic, verifiable build system written in [Blood](https://github.com/anomal
   - `pkg/ffi_bridge/` — Isolated C-ABI (`@export`) staticlib bridge for differential testing against Pants.
 - `oracle/pants/` — Git submodule pinned to `jackfriedson/pants`, used as a reference implementation, differential oracle, and benchmark baseline.
 - `oracle/harness/` — Cross-language differential test and benchmark harnesses.
-- `docs/design/` — Architecture notes and design decisions.
-- `docs/benchmarks/` — Rust-vs-Blood differential benchmark results.
+- `docs/` — Documentation index ([`docs/README.md`](docs/README.md)), including [Architecture, Motivations & Roadmap](docs/design/overview-and-roadmap.md) and [Benchmarks](docs/benchmarks/README.md).
 - `scripts/oracle-test.sh` — Builds `pkg/ffi_bridge` as a C-ABI static library + header and runs oracle verification hooks.
 
 ## Quickstart
