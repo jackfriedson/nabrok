@@ -1,0 +1,70 @@
+namespace hashing
+
+/// Byte length of a SHA-256 fingerprint.
+pub const FINGERPRINT_SIZE: u64 = 32
+
+/// A 32-byte SHA-256 content fingerprint.
+@derive(Copy, std.Eq, std.Ord, std.Hash)
+pub struct Fingerprint {
+    pub bytes: [u8; 32]
+}
+
+/// SHA-256 fingerprint of the empty byte sequence.
+pub const EMPTY_FINGERPRINT: Fingerprint = Fingerprint {
+    bytes: [
+        0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14,
+        0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24,
+        0x27, 0xae, 0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c,
+        0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55,
+    ]
+}
+
+/// A content-addressed digest pairing a SHA-256 fingerprint with its byte length.
+@derive(Copy, std.Eq, std.Ord, std.Hash)
+pub struct Digest {
+    pub hash: Fingerprint
+    pub size_bytes: u64
+}
+
+/// Digest of the empty byte sequence.
+pub const EMPTY_DIGEST: Digest = Digest {
+    hash: EMPTY_FINGERPRINT
+    size_bytes: 0
+}
+
+/// Computes the SHA-256 fingerprint of `data`.
+pub fn Fingerprint.from_bytes(data: [u8]) -> Fingerprint {
+    Fingerprint { bytes: std.crypto.sha256(data) }
+}
+
+/// Encodes `f` as a 64-character lowercase hexadecimal string.
+pub fn Fingerprint.to_hex(f: Fingerprint) -> str {
+    std.enc.hex_32(f.bytes)
+}
+
+/// Parses a 64-character hexadecimal string (upper or lower case) into a `Fingerprint`.
+pub fn Fingerprint.from_hex(s: str) -> Fingerprint fails { std.Malformed } {
+    if s.len() != FINGERPRINT_SIZE * 2 {
+        fail std.Malformed { at: s.len() }
+    }
+    let out: [u8; 32] = [0u8; 32]
+    let written = std.enc.hex_decode(s, mut out)?
+    if written != FINGERPRINT_SIZE {
+        fail std.Malformed { at: written }
+    }
+    Fingerprint { bytes: out }
+}
+
+/// Returns the first 8 bytes of `f` interpreted as a big-endian `u64`.
+pub fn Fingerprint.prefix_hash(f: Fingerprint) -> u64 {
+    let b = f.bytes
+    (b[0].to_u64() << 56) | (b[1].to_u64() << 48) | (b[2].to_u64() << 40) | (b[3].to_u64() << 32) | (b[4].to_u64() << 24) | (b[5].to_u64() << 16) | (b[6].to_u64() << 8) | b[7].to_u64()
+}
+
+/// Computes the `Digest` of `data`.
+pub fn Digest.from_bytes(data: [u8]) -> Digest {
+    Digest {
+        hash: Fingerprint.from_bytes(data)
+        size_bytes: data.len()
+    }
+}

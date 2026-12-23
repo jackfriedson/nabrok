@@ -1,0 +1,16 @@
+namespace ffi_bridge
+
+test "nabrok_sha256_digest writes expected hashes" {
+    let out_empty: [u8; 32] = [0u8; 32]
+    assert nabrok_sha256_digest(b"", mut out_empty) == 0
+    assert hashing.Fingerprint { bytes: out_empty } == hashing.EMPTY_FINGERPRINT
+
+    let out_abc: [u8; 32] = [0u8; 32]
+    assert nabrok_sha256_digest(b"abc", mut out_abc) == 0
+    assert hashing.Fingerprint { bytes: out_abc } == hashing.Fingerprint.from_bytes(b"abc")
+}
+
+test "nabrok_sha256_digest rejects short output buffer" {
+    let short_buf: [u8; 16] = [0u8; 16]
+    assert nabrok_sha256_digest(b"abc", mut short_buf) == -1
+}

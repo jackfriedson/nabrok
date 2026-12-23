@@ -1,0 +1,45 @@
+namespace hashing
+
+test "empty digest matches SHA-256 empty vector" {
+    let d = Digest.from_bytes(b"")
+    assert d == EMPTY_DIGEST
+    assert d.hash == EMPTY_FINGERPRINT
+    assert d.size_bytes == 0
+    assert d.hash.to_hex() == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}
+
+test "abc digest matches FIPS 180-4 test vector" {
+    let d = Digest.from_bytes(b"abc")
+    assert d.size_bytes == 3
+    assert d.hash.to_hex() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+test "from_hex round-trips and rejects malformed input" {
+    let lower = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    let upper = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+    let fp_lower = Fingerprint.from_hex(lower)?
+    let fp_upper = Fingerprint.from_hex(upper)?
+    assert fp_lower == Fingerprint.from_bytes(b"abc")
+    assert fp_upper == fp_lower
+    assert fp_lower.to_hex() == lower
+
+    let short_err = try {
+        let _ = Fingerprint.from_hex("abcd")?
+        false
+    } catch {
+        std.Malformed { .. } => true
+    }
+    assert short_err
+
+    let bad_char_err = try {
+        let _ = Fingerprint.from_hex("zz7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")?
+        false
+    } catch {
+        std.Malformed { .. } => true
+    }
+    assert bad_char_err
+}
+
+test "prefix_hash reads first 8 bytes big-endian" {
+    assert EMPTY_FINGERPRINT.prefix_hash() == 0xe3b0c44298fc1c14u64
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "ffi_bridge"
+    deps: [
+        Dep { name: "hashing", source: .Path { path: "../hashing" } }
+    ]
+    ffi: Ffi { symbols: ["nabrok_*"] }
+}

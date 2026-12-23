@@ -1,0 +1,15 @@
+namespace ffi_bridge
+
+/// Computes the SHA-256 digest of `data` and writes the 32 bytes into `out_hash`.
+/// Returns 0 on success, or -1 if `out_hash` is shorter than 32 bytes.
+@export("nabrok_sha256_digest")
+pub fn nabrok_sha256_digest(data: [u8], mut out_hash: [u8]) -> i32 {
+    if out_hash.len() < hashing.FINGERPRINT_SIZE {
+        return -1
+    }
+    let fp = hashing.Fingerprint.from_bytes(data)
+    for i in 0..hashing.FINGERPRINT_SIZE {
+        out_hash[i] = fp.bytes[i]
+    }
+    0
+}

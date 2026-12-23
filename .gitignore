@@ -1,0 +1,11 @@
+# Blood store and build artifacts
+.blood/
+build/
+target/
+*.a
+*.so
+*.dylib
+*.o
+
+# OS / editor noise
+.DS_Store

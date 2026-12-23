@@ -1,0 +1,3 @@
+[submodule "oracle/pants"]
+	path = oracle/pants
+	url = https://github.com/jackfriedson/pants.git
