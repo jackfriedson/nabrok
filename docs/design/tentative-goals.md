@@ -76,8 +76,27 @@ Rather than assuming one implicit mutable working directory (`cwd`), `nabrok` mo
 
 ---
 
-## 6. Next Steps & Remaining Open Questions
+## 6. Staged Build & Verification Outline (High-Level)
 
-- **Staged build & verification plan:** Order of implementation stages and the exact verification methods (`pkg/verify` properties/models, `Tasks.Deterministic` + `MemFs` simulation, `verify.breaks` mutation testing, `oracle/pants` shadow differential suites, and benchmarks) per stage.
+Exact comparison interfaces, `pkg/verify` property/model invariants, and benchmark workloads will be specified just-in-time at the start of each stage so they stay grounded in real types.
+
+| Stage | Packages & Deliverables | Primary Verification Methods |
+| --- | --- | --- |
+| **Stage 0: Plumbing & Pure Primitives** | Wire `pkg/hashing` + `pkg/ffi_bridge` (`libnabrok_ffi.a`) into `oracle/pants` behind an opt-in `nabrok-shadow` Cargo feature to prove the Blood ↔ Rust shadow-oracle & benchmark pipeline end-to-end. | `blood check && blood test && blood lint`; `pkg/verify` property tests (`verify.property`) + mutation checks (`verify.breaks`) on `hashing`; `oracle/pants` Rust tests in shadow-compare mode (`assert_eq!` + timing). |
+| **Stage 1: Core Engine Heart** | `pkg/graph` (Skyframe-via-`MissingDeps` memoizing DAG with `(TreeId, Key, BuildConfig)` keys, cycle detection, dirty/early-cutoff invalidation); `pkg/cas` (`DirectoryDigest`, `MergeDigests`, `DigestSubset`, `OverlayTree`, `TreeDiff`); `pkg/vcs` (`Vcs` service + Git via `pkg/git`). | `pkg/verify` `Model<S, A>` specs (`explore`, `liveness`, `conform`, `linearizable`) on `pkg/graph` under `Tasks.Deterministic`; `std.sys.MemFs` + `verify.property` + `verify.breaks` on `pkg/cas`; bit-for-bit `Digest` differential checks against `oracle/pants` (`fs_util` / `fs` / `graph`). |
+| **Stage 2: Targets, Configs & Dep Inference** | `pkg/build_files` (declarative typed `BUILD` parser + `select()` + edge transitions); `pkg/dep_inference` (`pkg/tree_sitter` parsers); `pkg/options` (TOML/CLI/env resolution); `GraphDiff(base, head)` (added, modified-by-`input_digest`, removed targets); optional `pkg/rule_graph` shadow benchmark. | Differential corpus testing of `pkg/dep_inference` against `oracle/pants` across real repos; `verify.property` determinism & confluence tests on `select()`, edge transitions, and `GraphDiff` (including deletions/renames); `verify.compare` against `oracle/pants` (`rule_graph` / `options`) where mirrored. |
+| **Stage 3: Execution, REAPI v2.2+, Evidence & First Plugin** | `pkg/execution` (local sandboxed execution + strict `ActionDigest`); `pkg/reapi` (REAPI v2.2+ client + layered `ro`/`rw` Action Caches + `REAPI.Execute`); `pkg/evidence` (`CheckRun` / `UnitResult` / SARIF `Finding` + `--skip-satisfied` delta mode); first end-to-end Blood-native plugin + `nabrok plugin inspect`. | `std.sim.NetEnv` + simulated REAPI fault-injection & split-trust cache-isolation tests; `verify.property` cache-key soundness tests; integration tests against a real local REAPI server (`oracle/pants/build-support/reapi-sample-server` or NativeLink/Buildbarn); apples-to-apples performance & memory benchmarks vs. Pants on real workloads. |
+
+### 1-to-1 Pants Comparison & Compatibility Adapter Progression
+
+To source realistic workloads and verify end-to-end equivalence against existing Pants repositories:
+- **Low-level (Stages 0–1):** Narrow C-ABI shadow adapters inside `oracle/pants` (`hashing`, `cas` Merkle digests, `dep_inference` outputs, `graph` invalidation traces).
+- **Mid-level (Stage 2):** Graph-level diffs comparing `nabrok` directly against `pants peek`, `pants dependencies --transitive`, and `pants --changed-since` on `oracle/pants/testprojects/` and `oracle/pants` itself.
+- **End-to-end (Stage 3):** A Pants-repo compatibility adapter (translating `pants.toml` + `BUILD` files into `nabrok`'s target model) to compare `test` / `lint` / `check` verdicts, cache hit rates, cold/warm latency, and memory footprint 1-to-1 on real Pants repos.
+
+---
+
+## 7. Remaining Open Questions
+
 - **Exact `BUILD` file syntax & target schema conventions.**
 - **Evidence & provenance schema alignment:** Exact mapping to SARIF, SLSA/in-toto attestations, and OpenTelemetry spans/metrics.
