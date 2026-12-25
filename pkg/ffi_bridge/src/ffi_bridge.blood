@@ -13,3 +13,55 @@ pub fn nabrok_sha256_digest(data: [u8], mut out_hash: [u8]) -> i32 {
     }
     0
 }
+
+/// Encodes a 32-byte fingerprint into 64 lowercase ASCII hex bytes in `out_hex`.
+/// Returns 0 on success, or -1 if `hash_bytes.len() != 32` or `out_hex.len() < 64`.
+@export("nabrok_fingerprint_to_hex")
+pub fn nabrok_fingerprint_to_hex(hash_bytes: [u8], mut out_hex: [u8]) -> i32 {
+    if hash_bytes.len() != hashing.FINGERPRINT_SIZE || out_hex.len() < hashing.FINGERPRINT_SIZE * 2 {
+        return -1
+    }
+    let raw: [u8; 32] = [0u8; 32]
+    for i in 0..hashing.FINGERPRINT_SIZE {
+        raw[i] = hash_bytes[i]
+    }
+    let hex = hashing.Fingerprint { bytes: raw }.to_hex()
+    for i in 0..hex.len() {
+        out_hex[i] = hex.byte(i)
+    }
+    0
+}
+
+/// Decodes a 64-byte ASCII hex string into 32 bytes in `out_hash`.
+/// Returns 0 on success, or -1 if `hex_bytes` is invalid hex/UTF-8 or `out_hash.len() < 32`.
+@export("nabrok_fingerprint_from_hex")
+pub fn nabrok_fingerprint_from_hex(hex_bytes: [u8], mut out_hash: [u8]) -> i32 {
+    if hex_bytes.len() != hashing.FINGERPRINT_SIZE * 2 || out_hash.len() < hashing.FINGERPRINT_SIZE {
+        return -1
+    }
+    try {
+        let s = std.text.from_utf8_slice(hex_bytes)?
+        let fp = hashing.Fingerprint.from_hex(s)?
+        for i in 0..hashing.FINGERPRINT_SIZE {
+            out_hash[i] = fp.bytes[i]
+        }
+        0
+    } catch {
+        std.Malformed { .. } => -1
+    }
+}
+
+/// Computes the big-endian `u64` prefix hash of a 32-byte fingerprint into `out_prefix[0]`.
+/// Returns 0 on success, or -1 if `hash_bytes.len() != 32` or `out_prefix.len() < 1`.
+@export("nabrok_fingerprint_prefix_hash")
+pub fn nabrok_fingerprint_prefix_hash(hash_bytes: [u8], mut out_prefix: [u64]) -> i32 {
+    if hash_bytes.len() != hashing.FINGERPRINT_SIZE || out_prefix.len() < 1 {
+        return -1
+    }
+    let raw: [u8; 32] = [0u8; 32]
+    for i in 0..hashing.FINGERPRINT_SIZE {
+        raw[i] = hash_bytes[i]
+    }
+    out_prefix[0] = hashing.Fingerprint { bytes: raw }.prefix_hash()
+    0
+}
