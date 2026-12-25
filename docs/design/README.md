@@ -1,6 +1,7 @@
 # Design Notes
 
-- [Architecture, Motivations & Roadmap](overview-and-roadmap.md) — Full overview of goals, Blood-native architectural approaches, shadow-oracle verification strategy, and incremental rollout plan.
+- [Architecture, Motivations & Roadmap](overview-and-roadmap.md) — Initial motivations, Blood-native architectural analysis, shadow-oracle verification strategy, and incremental rollout strata.
+- [Directional Design Goals & Working Hypotheses](tentative-goals.md) — Directional working decisions (revisitable as implementation progresses) across system boundary, plugins, first-class VCS/diffs/overlays, REAPI v2.2+ split-privilege caching, optional Nix toolchains, and the Skyframe/configured-target graph model.
 
 ## Planned Incremental Strata
 
