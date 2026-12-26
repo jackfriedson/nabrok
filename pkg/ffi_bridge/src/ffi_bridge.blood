@@ -1,15 +1,113 @@
 namespace ffi_bridge
 
-/// Computes the SHA-256 digest of `data` and writes the 32 bytes into `out_hash`.
-/// Returns 0 on success, or -1 if `out_hash` is shorter than 32 bytes.
-@export("nabrok_sha256_digest")
-pub fn nabrok_sha256_digest(data: [u8], mut out_hash: [u8]) -> i32 {
+/// Numeric C-ABI status codes returned by `ffi_bridge` exports.
+pub const STATUS_OK: i32 = 0
+pub const STATUS_MALFORMED: i32 = 1
+pub const STATUS_INVALID_INPUT_LENGTH: i32 = 2
+pub const STATUS_BUFFER_TOO_SMALL: i32 = 3
+
+/// Typed status enum mapped to explicit C-ABI `i32` status codes.
+@derive(Copy, std.Eq)
+pub enum FfiStatus {
+    Ok
+    Malformed
+    InvalidInputLength
+    BufferTooSmall
+}
+
+/// Converts a typed `FfiStatus` into its stable C-ABI `i32` code.
+pub fn FfiStatus.to_i32(s: FfiStatus) -> i32 {
+    match s {
+        .Ok => STATUS_OK,
+        .Malformed => STATUS_MALFORMED,
+        .InvalidInputLength => STATUS_INVALID_INPUT_LENGTH,
+        .BufferTooSmall => STATUS_BUFFER_TOO_SMALL,
+    }
+}
+
+priv fn sha256_digest_status(data: [u8], mut out_hash: [u8]) -> FfiStatus {
     if out_hash.len() < hashing.FINGERPRINT_SIZE {
-        return -1
+        return .BufferTooSmall
     }
     let fp = hashing.Fingerprint.from_bytes(data)
     for i in 0..hashing.FINGERPRINT_SIZE {
         out_hash[i] = fp.bytes[i]
     }
-    0
+    .Ok
+}
+
+priv fn fingerprint_to_hex_status(hash_bytes: [u8], mut out_hex: [u8]) -> FfiStatus {
+    if out_hex.len() < hashing.FINGERPRINT_SIZE * 2 {
+        return .BufferTooSmall
+    }
+    if hash_bytes.len() != hashing.FINGERPRINT_SIZE {
+        return .InvalidInputLength
+    }
+    let raw: [u8; 32] = [0u8; 32]
+    for i in 0..hashing.FINGERPRINT_SIZE {
+        raw[i] = hash_bytes[i]
+    }
+    let hex = hashing.Fingerprint { bytes: raw }.to_hex()
+    for i in 0..hex.len() {
+        out_hex[i] = hex.byte(i)
+    }
+    .Ok
+}
+
+priv fn fingerprint_from_hex_status(hex_bytes: [u8], mut out_hash: [u8]) -> FfiStatus {
+    if out_hash.len() < hashing.FINGERPRINT_SIZE {
+        return .BufferTooSmall
+    }
+    if hex_bytes.len() != hashing.FINGERPRINT_SIZE * 2 {
+        return .InvalidInputLength
+    }
+    try {
+        let s = std.text.from_utf8_slice(hex_bytes)?
+        let fp = hashing.Fingerprint.from_hex(s)?
+        for i in 0..hashing.FINGERPRINT_SIZE {
+            out_hash[i] = fp.bytes[i]
+        }
+        .Ok
+    } catch {
+        std.Malformed { .. } => .Malformed
+    }
+}
+
+priv fn fingerprint_prefix_hash_status(hash_bytes: [u8], mut out_prefix: [u64]) -> FfiStatus {
+    if out_prefix.len() < 1 {
+        return .BufferTooSmall
+    }
+    if hash_bytes.len() != hashing.FINGERPRINT_SIZE {
+        return .InvalidInputLength
+    }
+    let raw: [u8; 32] = [0u8; 32]
+    for i in 0..hashing.FINGERPRINT_SIZE {
+        raw[i] = hash_bytes[i]
+    }
+    out_prefix[0] = hashing.Fingerprint { bytes: raw }.prefix_hash()
+    .Ok
+}
+
+/// Computes the SHA-256 digest of `data` and writes the 32 bytes into `out_hash`.
+@export("nabrok_sha256_digest")
+pub fn nabrok_sha256_digest(data: [u8], mut out_hash: [u8]) -> i32 {
+    sha256_digest_status(data, mut out_hash).to_i32()
+}
+
+/// Encodes a 32-byte fingerprint into 64 lowercase ASCII hex bytes in `out_hex`.
+@export("nabrok_fingerprint_to_hex")
+pub fn nabrok_fingerprint_to_hex(hash_bytes: [u8], mut out_hex: [u8]) -> i32 {
+    fingerprint_to_hex_status(hash_bytes, mut out_hex).to_i32()
+}
+
+/// Decodes a 64-byte ASCII hex string into 32 bytes in `out_hash`.
+@export("nabrok_fingerprint_from_hex")
+pub fn nabrok_fingerprint_from_hex(hex_bytes: [u8], mut out_hash: [u8]) -> i32 {
+    fingerprint_from_hex_status(hex_bytes, mut out_hash).to_i32()
+}
+
+/// Computes the big-endian `u64` prefix hash of a 32-byte fingerprint into `out_prefix[0]`.
+@export("nabrok_fingerprint_prefix_hash")
+pub fn nabrok_fingerprint_prefix_hash(hash_bytes: [u8], mut out_prefix: [u64]) -> i32 {
+    fingerprint_prefix_hash_status(hash_bytes, mut out_prefix).to_i32()
 }

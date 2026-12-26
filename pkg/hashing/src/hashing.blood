@@ -32,6 +32,40 @@ pub const EMPTY_DIGEST: Digest = Digest {
     size_bytes: 0
 }
 
+/// Streaming SHA-256 hasher that tracks both digest bytes and total length.
+pub struct Hasher {
+    priv inner: std.crypto.Sha256
+    priv byte_count: u64
+}
+
+/// Creates a fresh streaming `Hasher`.
+pub fn Hasher.new() -> Hasher {
+    Hasher {
+        inner: std.crypto.Sha256.new()
+        byte_count: 0
+    }
+}
+
+/// Returns whether this hasher has been finalized/wiped.
+pub fn Hasher.is_wiped(h: Hasher) -> bool {
+    h.inner.is_wiped()
+}
+
+/// Feeds `data` into the streaming hasher.
+pub fn Hasher.update(mut h: Hasher, data: [u8]) requires !h.inner.is_wiped() {
+    h.inner.update(data)
+    h.byte_count += data.len()
+}
+
+/// Finalizes the streaming hasher and returns the resulting `Digest`.
+pub fn Hasher.finish(mut h: Hasher) -> Digest requires !h.inner.is_wiped() {
+    let bytes = h.inner.finish()
+    Digest {
+        hash: Fingerprint { bytes }
+        size_bytes: h.byte_count
+    }
+}
+
 /// Computes the SHA-256 fingerprint of `data`.
 pub fn Fingerprint.from_bytes(data: [u8]) -> Fingerprint {
     Fingerprint { bytes: std.crypto.sha256(data) }

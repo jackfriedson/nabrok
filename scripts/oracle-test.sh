@@ -3,6 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BLOOD="${BLOOD:-$(command -v blood || echo "$HOME/.blood/bin/blood")}"
+MISE="${MISE:-$(command -v mise || echo "$HOME/.local/bin/mise")}"
 
 if [[ ! -x "$BLOOD" ]]; then
   echo "error: blood compiler not found (checked PATH and $HOME/.blood/bin/blood)" >&2
@@ -32,10 +33,22 @@ if [[ ! -s "$OUT_DIR/libnabrok_ffi.a" ]] || [[ ! -s "$OUT_DIR/nabrok_ffi.h" ]]; 
 fi
 
 export NABROK_FFI_LIB_DIR="$OUT_DIR"
-echo "Built oracle FFI artifacts:"
-echo "  NABROK_FFI_LIB_DIR=$NABROK_FFI_LIB_DIR"
-echo "  $OUT_DIR/libnabrok_ffi.a"
-echo "  $OUT_DIR/nabrok_ffi.h"
-echo "Oracle submodule present at: $REPO_ROOT/oracle/pants"
-# Hook point for Rust shadow tests once feature-flag adapters are added to oracle/pants:
-# (cd "$REPO_ROOT/oracle/pants" && ./cargo test -p hashing --features nabrok-shadow)
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+
+echo "Running oracle/pants hashing shadow tests against $NABROK_FFI_LIB_DIR/libnabrok_ffi.a..."
+if [[ -x "$MISE" ]]; then
+  (
+    cd "$REPO_ROOT"
+    "$MISE" exec -- cargo test \
+      --manifest-path "$REPO_ROOT/oracle/pants/src/rust/Cargo.toml" \
+      -p hashing \
+      --features nabrok-shadow \
+      -- --nocapture
+  )
+else
+  cargo test \
+    --manifest-path "$REPO_ROOT/oracle/pants/src/rust/Cargo.toml" \
+    -p hashing \
+    --features nabrok-shadow \
+    -- --nocapture
+fi

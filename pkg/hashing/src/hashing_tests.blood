@@ -1,5 +1,29 @@
 namespace hashing
 
+priv fn draw_fingerprint(mut t: std.Tape) -> Fingerprint {
+    let out: [u8; 32] = [0u8; 32]
+    for i in 0..FINGERPRINT_SIZE {
+        out[i] = t.draw<u8>()
+    }
+    Fingerprint { bytes: out }
+}
+
+priv fn expected_prefix_be(bytes: [u8; 32]) -> u64 {
+    let acc: u64 = 0
+    for i in 0..8 {
+        acc = (acc << 8) | bytes[i].to_u64()
+    }
+    acc
+}
+
+priv fn mutant_prefix_le(f: Fingerprint) -> u64 {
+    let acc: u64 = 0
+    for i in 0..8 {
+        acc = acc | (f.bytes[i].to_u64() << (i * 8))
+    }
+    acc
+}
+
 test "empty digest matches SHA-256 empty vector" {
     let d = Digest.from_bytes(b"")
     assert d == EMPTY_DIGEST
@@ -12,6 +36,17 @@ test "abc digest matches FIPS 180-4 test vector" {
     let d = Digest.from_bytes(b"abc")
     assert d.size_bytes == 3
     assert d.hash.to_hex() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+test "streaming hasher matches meep vector" {
+    let h = Hasher.new()
+    assert !h.is_wiped()
+    h.update(b"me")
+    h.update(b"ep")
+    let d = h.finish()
+    assert h.is_wiped()
+    assert d.size_bytes == 4
+    assert d.hash.to_hex() == "23e92dfba8fb0c93cfba31ad2962b4e35a47054296d1d375d7f7e13e0185de7a"
 }
 
 test "from_hex round-trips and rejects malformed input" {
@@ -42,4 +77,63 @@ test "from_hex round-trips and rejects malformed input" {
 
 test "prefix_hash reads first 8 bytes big-endian" {
     assert EMPTY_FINGERPRINT.prefix_hash() == 0xe3b0c44298fc1c14u64
+}
+
+test "property: fingerprint hex round-trip" {
+    verify.property(verify.TrialOptions { seed: 101, trials: 200, name: "fingerprint_hex_roundtrip" }) { mut t =>
+        let fp = draw_fingerprint(mut t)
+        let hex = fp.to_hex()
+        if hex.len() != 64 || !std.enc.is_lower_hex(hex) {
+            return false
+        }
+        try {
+            Fingerprint.from_hex(hex)? == fp
+        } catch {
+            std.Malformed { .. } => false
+        }
+    }
+}
+
+test "property: streaming hasher matches one-shot digest across arbitrary splits" {
+    verify.property(verify.TrialOptions { seed: 202, trials: 200, name: "hasher_split_equivalence" }) { mut t =>
+        let data = t.bytes(256)
+        let split = t.uint_span(0, data.len())
+        let h = Hasher.new()
+        let v = data.view_of()
+        h.update(v[..split])
+        h.update(v[split..])
+        h.finish() == Digest.from_bytes(v)
+    }
+}
+
+test "property: prefix_hash matches big-endian first 8 bytes and ignores tail" {
+    verify.property(verify.TrialOptions { seed: 303, trials: 200, name: "prefix_hash_be_and_tail_invariance" }) { mut t =>
+        let fp = draw_fingerprint(mut t)
+        let mutated_bytes = fp.bytes
+        for i in 8..FINGERPRINT_SIZE {
+            mutated_bytes[i] = mutated_bytes[i] ^ 0xff
+        }
+        let fp_mut = Fingerprint { bytes: mutated_bytes }
+        fp.prefix_hash() == expected_prefix_be(fp.bytes) && fp.prefix_hash() == fp_mut.prefix_hash()
+    }
+}
+
+test "mutation: properties catch broken prefix_hash and dropped chunk" {
+    let le_proof = verify.check(verify.TrialOptions { seed: 404, trials: 100, name: "mutant_prefix_le" }) { mut t =>
+        let fp = draw_fingerprint(mut t)
+        mutant_prefix_le(fp) == expected_prefix_be(fp.bytes)
+    }
+    let drop_chunk_proof = verify.check(verify.TrialOptions { seed: 505, trials: 100, name: "mutant_drop_chunk" }) { mut t =>
+        let data = t.bytes(128)
+        let split = t.uint_span(0, data.len())
+        let h = Hasher.new()
+        let v = data.view_of()
+        h.update(v[..split])
+        // Deliberate mutant: omit second chunk `v[split..]`.
+        h.finish() == Digest.from_bytes(v)
+    }
+    verify.assert_all_break([
+        verify.breaks("prefix_hash_little_endian", le_proof, verify.BreakOptions {}),
+        verify.breaks("hasher_drop_second_chunk", drop_chunk_proof, verify.BreakOptions {}),
+    ])
 }

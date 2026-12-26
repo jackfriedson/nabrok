@@ -2,15 +2,48 @@ namespace ffi_bridge
 
 test "nabrok_sha256_digest writes expected hashes" {
     let out_empty: [u8; 32] = [0u8; 32]
-    assert nabrok_sha256_digest(b"", mut out_empty) == 0
+    assert nabrok_sha256_digest(b"", mut out_empty) == STATUS_OK
     assert hashing.Fingerprint { bytes: out_empty } == hashing.EMPTY_FINGERPRINT
 
     let out_abc: [u8; 32] = [0u8; 32]
-    assert nabrok_sha256_digest(b"abc", mut out_abc) == 0
+    assert nabrok_sha256_digest(b"abc", mut out_abc) == STATUS_OK
     assert hashing.Fingerprint { bytes: out_abc } == hashing.Fingerprint.from_bytes(b"abc")
 }
 
 test "nabrok_sha256_digest rejects short output buffer" {
     let short_buf: [u8; 16] = [0u8; 16]
-    assert nabrok_sha256_digest(b"abc", mut short_buf) == -1
+    assert nabrok_sha256_digest(b"abc", mut short_buf) == STATUS_BUFFER_TOO_SMALL
+}
+
+test "nabrok_fingerprint_to_hex and from_hex round-trip" {
+    let fp = hashing.Fingerprint.from_bytes(b"abc")
+    let hex_out: [u8; 64] = [0u8; 64]
+    assert nabrok_fingerprint_to_hex(fp.bytes, mut hex_out) == STATUS_OK
+    let hex_str = std.text.from_utf8_slice(hex_out)?
+    assert hex_str == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+    let round_out: [u8; 32] = [0u8; 32]
+    assert nabrok_fingerprint_from_hex(hex_out, mut round_out) == STATUS_OK
+    assert hashing.Fingerprint { bytes: round_out } == fp
+
+    let short_hex: [u8; 16] = [0u8; 16]
+    assert nabrok_fingerprint_to_hex(fp.bytes, mut short_hex) == STATUS_BUFFER_TOO_SMALL
+    let bad_hash: [u8; 8] = [0u8; 8]
+    assert nabrok_fingerprint_to_hex(bad_hash, mut hex_out) == STATUS_INVALID_INPUT_LENGTH
+
+    let short_hash: [u8; 16] = [0u8; 16]
+    assert nabrok_fingerprint_from_hex(b"abcd", mut short_hash) == STATUS_BUFFER_TOO_SMALL
+    assert nabrok_fingerprint_from_hex(b"abcd", mut round_out) == STATUS_INVALID_INPUT_LENGTH
+    assert nabrok_fingerprint_from_hex(b"zz7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", mut round_out) == STATUS_MALFORMED
+}
+
+test "nabrok_fingerprint_prefix_hash matches big-endian u64" {
+    let out: [u64; 1] = [0u64; 1]
+    assert nabrok_fingerprint_prefix_hash(hashing.EMPTY_FINGERPRINT.bytes, mut out) == STATUS_OK
+    assert out[0] == 0xe3b0c44298fc1c14u64
+
+    let bad: [u8; 8] = [0u8; 8]
+    assert nabrok_fingerprint_prefix_hash(bad, mut out) == STATUS_INVALID_INPUT_LENGTH
+    let empty_out: [u64; 0] = []
+    assert nabrok_fingerprint_prefix_hash(hashing.EMPTY_FINGERPRINT.bytes, mut empty_out) == STATUS_BUFFER_TOO_SMALL
 }
